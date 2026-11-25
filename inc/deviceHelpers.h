@@ -54,12 +54,12 @@ inline std::string formatDuration(double seconds)
 // they all look and behave the same. Prints a trailing newline once the
 // transfer completes (bytesSent >= totalBytes) so subsequent output starts
 // on a fresh line.
+// Keep it (plus the "OK (N left)" suffix) under 80 columns: a wrapped line can't be redrawn with \r.
 inline void printProgress(std::size_t bytesSent,
                           std::size_t totalBytes,
-                          std::size_t currentPacketSize,
                           const std::chrono::steady_clock::time_point &startTime)
 {
-    const int barWidth = 30;
+    const int barWidth = 20;
     double progress = totalBytes > 0 ? static_cast<double>(bytesSent) / static_cast<double>(totalBytes) : 1.0;
     if (progress > 1.0)
         progress = 1.0;
@@ -74,11 +74,9 @@ inline void printProgress(std::size_t bytesSent,
 
     std::cout << '\r'
               << '[' << std::string(filled, '#') << std::string(barWidth - filled, '-') << "] "
-              << "pkt " << std::setw(4) << currentPacketSize << " B  "
-              << "sent " << std::setw(6) << bytesSent << '/' << std::setw(6) << totalBytes << " B  "
-              << "left " << std::setw(6) << bytesRemaining << " B  "
-              << "elapsed " << formatDuration(elapsed) << "  "
-              << "eta " << formatDuration(eta)
+              << std::setw(3) << static_cast<int>(progress * 100.0) << "%  "
+              << std::setw(6) << bytesSent << '/' << std::setw(6) << totalBytes << " B  "
+              << formatDuration(elapsed) << " eta " << formatDuration(eta)
               << std::flush;
 
     if (bytesRemaining == 0)

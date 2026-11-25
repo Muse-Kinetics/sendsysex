@@ -54,6 +54,32 @@ bool isCompiled(RtMidi::Api api)
     return std::find(apis.begin(), apis.end(), api) != apis.end();
 }
 
+#if defined(_WIN32)
+// Real build number (GetVersionEx lies without a manifest); 0 if unknown.
+unsigned long windowsBuild()
+{
+    typedef LONG(WINAPI * RtlGetVersionPtr)(PRTL_OSVERSIONINFOW);
+    RTL_OSVERSIONINFOW info;
+    ZeroMemory(&info, sizeof(info));
+    info.dwOSVersionInfoSize = sizeof(info);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    RtlGetVersionPtr rtlGetVersion =
+        ntdll ? reinterpret_cast<RtlGetVersionPtr>(GetProcAddress(ntdll, "RtlGetVersion")) : 0;
+    if (rtlGetVersion && rtlGetVersion(&info) == 0 && info.dwMajorVersion >= 10)
+        return info.dwBuildNumber;
+    return 0;
+}
+
+// Below 25H2 there's no MIDI service, but the bundled DLL makes RtMidi blame the service.
+std::string wmsUnavailableReason(const RtMidi::RtMidiApiAvailability &wms)
+{
+    const unsigned long build = windowsBuild();
+    if (build != 0 && build < 26200)
+        return "this version of Windows doesn't include it (it needs Windows 11 25H2 or later).";
+    return wms.message;
+}
+#endif
+
 Selection autoDetect()
 {
 #if defined(_WIN32)
@@ -64,7 +90,7 @@ Selection autoDetect()
     const RtMidi::RtMidiApiAvailability wms = RtMidi::checkApiAvailability(RtMidi::WINDOWS_MIDI_SERVICES);
     if (wms.available)
         return Selection{RtMidi::WINDOWS_MIDI_SERVICES, "Windows MIDI Services available", true};
-    return Selection{RtMidi::WINDOWS_MM, "using WinMM; Windows MIDI Services is unavailable: " + wms.message, true};
+    return Selection{RtMidi::WINDOWS_MM, "using WinMM; Windows MIDI Services is unavailable: " + wmsUnavailableReason(wms), true};
 #else
     // macOS / Linux: resolve the concrete compiled-in API rather than leaving it
     // UNSPECIFIED (which prints as "Unknown"). getCompiledApi() returns the
@@ -117,7 +143,7 @@ bool initialize(const std::string &forcedBackend, std::string &errorMessage)
         if (!wms.available)
         {
             errorMessage = "--midi-backend wms was requested, but Windows MIDI Services is not available: " +
-                           wms.message;
+                           wmsUnavailableReason(wms);
             return false;
         }
         mutableSelection() = Selection{RtMidi::WINDOWS_MIDI_SERVICES, "--midi-backend wms forced", true};
@@ -149,7 +175,7 @@ std::string whyNotWms()
         return "this build of SendSysEx does not include it.";
     const RtMidi::RtMidiApiAvailability wms = RtMidi::checkApiAvailability(RtMidi::WINDOWS_MIDI_SERVICES);
     if (!wms.available)
-        return wms.message;
+        return wmsUnavailableReason(wms);
     return "WinMM was selected (--midi-backend winmm or KMI_MIDI_BACKEND=winmm).";
 }
 
@@ -205,19 +231,9 @@ std::string describeOs()
     // the true build. The marketing release ("25H2") lives in the registry's
     // DisplayVersion; 11 vs 10 is build >= 22000.
     std::string result = "Windows";
-    typedef LONG(WINAPI * RtlGetVersionPtr)(PRTL_OSVERSIONINFOW);
-    RTL_OSVERSIONINFOW info;
-    ZeroMemory(&info, sizeof(info));
-    info.dwOSVersionInfoSize = sizeof(info);
-    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    RtlGetVersionPtr rtlGetVersion =
-        ntdll ? reinterpret_cast<RtlGetVersionPtr>(GetProcAddress(ntdll, "RtlGetVersion")) : 0;
-    unsigned long build = 0;
-    if (rtlGetVersion && rtlGetVersion(&info) == 0)
-    {
-        build = info.dwBuildNumber;
-        result += (info.dwMajorVersion >= 10 && build >= 22000) ? " 11" : " 10";
-    }
+    const unsigned long build = windowsBuild();
+    if (build)
+        result += (build >= 22000) ? " 11" : " 10";
     char display[64] = {0};
     DWORD sz = sizeof(display);
     if (RegGetValueA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",

@@ -6,6 +6,13 @@ Windows releases must be signed with the KMI SafeNet token, which is physically 
 Remote sessions cannot produce signed releases. **Unblocked by:** being at the office or arranging
 remote signing access.
 
+## 1.0.1 release waits on the RtMidi WinMM `getPortNames()` speed-up
+
+At `03bb5a6` each WinMM port's `getPortNames()` runs a full `FindAll()` (~0.3 s), so the
+interactive scan over WinMM takes ~105 s with ~30 ports. A cached version is under review on the
+fork (scan 7.4 s). **Unblocked by:** the reviewed fork commit, pinned in `inc/rtmidi` and in
+`lib/MIDI_CPP`'s `examples/rtmidi`. Details in `current-task.md`.
+
 ## No automated hardware-in-the-loop tests
 
 Manual smoke-test on real devices is the only validation path. Adding CI would require hardware
@@ -50,4 +57,4 @@ fixtures. **Needs:** hardware test rig decision from the team.
   both WMS and WinMM; no regressions. This was the v0.15.0 release gate.
 - **macOS release packaging** — RESOLVED (2026-08-27). `package-release-macos.sh` builds a universal
   signed/notarized/stapled `.pkg` installer; documented in `RELEASING.md` → macOS.
-- **Stale README version header** — RESOLVED. README and `CMakeLists.txt` both read 0.15.0.
+- **Stale README version header**: RESOLVED. README and `CMakeLists.txt` both read 1.0.1.

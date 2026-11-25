@@ -9,26 +9,29 @@ SendSysEx is a C++11 CLI tool built with CMake. It has two modes:
 It also carries the legacy bootloader-trojan install for pre-bootloader SoftStep / 12 Step units
 (`--bootloader-install`, `--bl-send`), and an interactive mode when run with no arguments.
 
-## Where things stand (2026-09-11)
+## Where things stand (2026-11-25)
 
-**v0.15.0 is the current release** (macOS universal notarized `.pkg`, Windows signed zip). `main` has
-moved on since the tag (unreleased):
+`main` is at **1.0.1**, not yet released. The latest GitHub release is still **v0.15.0** (macOS
+universal notarized `.pkg`, Windows signed zip); 1.0.0 was committed but never tagged. Since v0.15.0:
 
+- **Windows MIDI Services in-box API:** WMS builds against Microsoft's `Windows.Devices.Midi2`
+  In-box Preview 11 NuGet package and ships its DLL next to the exe until Windows includes the API
+  (`cmake/WindowsMidiServices.cmake`, `WindowsMidiServices_ROOT`). WMS needs Windows 11 25H2 or
+  later; older Windows uses WinMM.
+- **RtMidi:** `inc/rtmidi` is the fork rebased on RtMidi 6.1.0 (`dev-wms`), with `int
+  sendMessage()`, `drain()` and `getPortNames()` on top. Ports are matched by any of their Windows
+  names.
+- **USB hub check** before a bootloader install on Windows.
 - **Device database and payloads:** EM Pro family; SoftStep **2.0.9** and 12 Step **1.1.0**
-  defaults; per-family `requiresSignedCrc` / `usesLegacyTrailer` transport flags (SoftStep proven
-  from captured bytes, 12 Step verified against its firmware source); `-f` payload override for
+  defaults; per-family `requiresSignedCrc` / `usesLegacyTrailer` flags; `-f` payload override for
   `--fw-update`.
-- **Bootloader-install safety and Linux:** the dump gate no longer accepts its own echoed request.
-  The Linux/ALSA send path works: the first end-to-end Linux bootloader install succeeded on
-  2026-09-06.
-- **RtMidi and port names:**
-  - `inc/rtmidi` → `cd25104` (2026-09-13): the WinMM send/close fixes with busy-retry removed, the
-    Windows MIDI Services backend review fixes, and WMS port names that identify their device
-  - the 12 Step port-name fix for WinMM/UWP, and the same `<n> - ` prefix stripping for WMS
-  - `--app-port` without `--bootloader-port` no longer hangs the bootloader stage
-  - firmware updates hardware-verified over `--midi-backend wms` on QuNexus, SoftStep and 12 Step
+- **Bootloader-install safety and Linux:** the dump gate no longer accepts its own echoed request,
+  and the Linux/ALSA install path works end to end (2026-09-06).
+- **1.0.1 output cleanup:** RtMidi warnings hidden unless `--midi-warnings`, per-family scan
+  progress in interactive mode, an 80-column progress line, and a plain reason when Windows is too
+  old for WMS.
 
-  See `current-task.md`.
+The 1.0.1 release waits on an RtMidi WinMM speed-up under review on the fork. See `current-task.md`.
 
 The four firmware-update reliability mechanisms (all tool + `data/families/*.json`, **no MIDI_CPP
 change**) are described in full in `decisions.md`:
@@ -41,18 +44,16 @@ change**) are described in full in `decisions.md`:
 
 ## Branch landscape
 
-- **`main`**: the release line. v0.15.0 shipped from here.
-- **`origin/WMS`** (`56580a7`): the original WMS/RtMidi + cmake-preset branch. It ends with a
-  refactor, *"use rtmidi add_subdirectory; drop redundant WMS wiring"*, that is **not in `main`**.
-  Diverged both ways — reconcile intentionally or consciously defer; don't fast-forward blindly.
-- **`origin/bootloader_ug`** (`214c3c1`): fully merged into `main`; nothing left to reconcile.
+- **`main`**: the release line.
+- **`origin/WMS`** (`56580a7`): the original WMS/RtMidi + cmake-preset branch, from before the
+  in-box API and the 6.1.0 rebase. Probably obsolete; confirm nothing in it is wanted, then delete.
+- **`origin/bootloader_ug`**: fully merged into `main`.
 
 **Submodules:**
-- `inc/rtmidi` is the Muse-Kinetics RtMidi fork, tracking branch `sysex-send-flowcontrol`. That
-  branch is WMS plus CoreMIDI flow-controlled SysEx and `drain()`, `int sendMessage`, ALSA partial
-  SysEx, and (`f3d37ae`, `f90f98e`) the WinMM fixes.
-- `lib/MIDI_CPP` is at `dec4b78`, whose own nested `examples/rtmidi` pins `04155bb` — one commit
-  behind `inc/rtmidi` (`cd25104`). SendSysEx does not build that copy.
+- `inc/rtmidi` is the Muse-Kinetics RtMidi fork, tracking `dev-wms` (RtMidi 6.1.0 plus `int
+  sendMessage()`, `drain()`, `getPortNames()`), pinned at `03bb5a6`.
+- `lib/MIDI_CPP` is at `e46dec9`; its nested `examples/rtmidi` is also `03bb5a6`. SendSysEx only
+  compiles MIDI_CPP's `src/`, but keep the two rtmidi pins equal.
 
 ## Repository Layout
 
@@ -92,16 +93,19 @@ dist/         — Release zips and checksums (gitignored)
 - `inc/bootloaderSend.h` — legacy sector-wise send (one SysEx message, timed spans)
 - `src/deviceDatabase.cpp` — loads `data/kmi_device_database.json` + family JSONs; per-backend
   port-name normalization
-- `src/midiBackend.cpp` — Windows WMS/WinMM backend selection
+- `src/midiBackend.cpp`: Windows WMS/WinMM backend selection and the reason shown in the banner
+- `src/usbTopology.cpp`: Windows USB hub check before a bootloader install
+- `cmake/WindowsMidiServices.cmake`: finds and bundles the `Windows.Devices.Midi2` package
 - `data/families/*.json` — per-family discovery, identity, transport timing and wire conventions
 - `inc/rtmidi` — submodule; **do not replace** with upstream RtMidi
 - `CMakeLists.txt` — version is the single source of truth
 
 ## What needs to happen next
 
-See `current-task.md` → Priority order. In short:
-1. Decide on Linux support.
-2. Reconcile `origin/WMS`.
+See `current-task.md`. In short:
+1. Land the reviewed RtMidi WinMM speed-up, finish the VM tests, release 1.0.1.
+2. Decide on Linux support.
+3. Retire `origin/WMS`.
 
 ### Release mechanics (when there is a next release)
 - Bump `project(SendSysEx VERSION X.Y.Z)` in `CMakeLists.txt` — the single source of truth — and sync
@@ -123,8 +127,9 @@ cmake --build build
 ./build/SendSysEx --help
 ```
 
-On Windows use a CMake new enough for the `Visual Studio 17 2022` generator (~3.21+). The copy
-bundled with VS 2022 works. Building with WMS needs the Windows MIDI Services SDK.
+On Windows use CMake 3.24 or later (the copy bundled with VS 2022 works if the one on PATH is
+older). Building with WMS needs `WindowsMidiServices_ROOT` pointing at the unpacked
+`Windows.Devices.Midi2` NuGet package; see README.md.
 
 ## Release Process
 

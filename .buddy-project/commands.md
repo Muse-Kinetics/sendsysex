@@ -45,10 +45,11 @@ cat /proc/asound/seq/clients  # per-client input pool sizes (SysEx buffering)
 
 ## Build (Windows — preset)
 
-Needs a CMake that knows the `Visual Studio 17 2022` generator (~3.21+; the copy bundled with VS 2022
-works) and, for WMS, the Windows MIDI Services SDK.
+Needs CMake 3.24+ (the copy bundled with VS 2022 works) and, for WMS, `WindowsMidiServices_ROOT`
+pointing at the unpacked `Windows.Devices.Midi2` NuGet package (README.md).
 
 ```powershell
+setx WindowsMidiServices_ROOT C:\sdk\wms-preview11   # once; or -DWindowsMidiServices_ROOT=...
 cmake --preset windows-msvc
 cmake --build --preset windows-release
 # Binary: build\Release\SendSysEx.exe
@@ -64,9 +65,12 @@ cmake --build build --config Release
 ## Run
 
 ```sh
+./build/SendSysEx                                 # interactive mode (also with only global options)
 ./build/SendSysEx --help
 ./build/SendSysEx --help-bootloader               # legacy trojan-install help
-./build/SendSysEx -l                              # list MIDI ports
+./build/SendSysEx -l                              # list MIDI ports, with each port's other Windows names
+./build/SendSysEx --list-normalized softstep      # how the family's ports map to roles
+./build/SendSysEx -l --midi-warnings              # show RtMidi's non-fatal warnings (hidden by default)
 ./build/SendSysEx -p 0 -f path/to/file.syx        # send syx to port 0
 ./build/SendSysEx -n "SoftStep" -f file.syx       # send by port name
 ./build/SendSysEx --fw-update softstep            # firmware update (family is positional)
@@ -109,7 +113,7 @@ gh release upload vX.Y.Z \
 ## Release packaging (Windows only)
 
 ```powershell
-# Full build + stage + zip
+# Full build + stage + zip (needs WindowsMidiServices_ROOT; -AllowWinMMOnly to package without WMS)
 .\package-release.ps1
 
 # Re-zip after signing (skip rebuild)

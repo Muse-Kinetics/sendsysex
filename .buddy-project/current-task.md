@@ -1,123 +1,51 @@
 # Current Task
 
-## Status (2026-09-11): post-v0.15.0 maintenance — WinMM RtMidi fixes + 12 Step WinMM port-name fix
+## Status (2026-11-25): 1.0.1 on `main`, release pending
 
-Branch `main`. Version **0.15.0** (`CMakeLists.txt`, README in sync). Everything here is unreleased
-since the v0.15.0 tag.
+Version **1.0.1** (`CMakeLists.txt`, README in sync). 1.0.0 was committed (`6d94713`) but never
+tagged or published; the latest GitHub release is still v0.15.0. 1.0.1 is the first 1.x release.
 
-### Latest (2026-09-13)
+### In 1.0.1 since `6d94713`
 
-1. **`inc/rtmidi` pin → `cd25104`** (fork `sysex-send-flowcontrol`). Two commits beyond `04155bb`
-   that `ef503f8` pinned:
-   - `04155bb` — the Windows MIDI Services backend review fixes: the C API gained
-     `RTMIDI_API_WINDOWS_MIDI_SERVICES` and `RTMIDI_ERROR_DRIVER_NOT_INSTALLED`; COM is no longer
-     initialized on a caller's thread (a Qt GUI thread can still call `OleInitialize()`); input
-     delivers only UMP packets with a MIDI 1.0 form on the port's own group; sends split at whole
-     packets; `close()` waits for a callback in progress and no longer deadlocks when called from
-     one; the endpoint watcher handles updates and is never released under the loader lock.
-   - `cd25104` — **WMS port names now identify their device.** A group terminal block's name does
-     not have to: when Windows renames a device whose name is taken, the composed block name can
-     lose the product entirely. This machine's second 12 Step2 reported `2 - Control Surface`,
-     so family matching could not find the port a firmware update needs. The backend now prefixes
-     the endpoint name unless the block name already contains it.
-2. **`--app-port` no longer hijacks the bootloader stage** (`src/kmiDevice.cpp`). It used to copy the
-   app-port name into the bootloader alias, so after bootloader entry the tool waited for a port that
-   had just disappeared — observed as a 17-minute hang that left a 12 Step in bootloader mode. With no
-   `--bootloader-port`, family bootloader discovery is used instead, and the banner says
-   `bootloader=(family discovery)`.
-3. **The WMS normalizer strips Windows' `<n> - ` duplicate-name prefix** (`src/deviceDatabase.cpp`),
-   which the WinMM and UWP normalizers already did. WMS can carry it in both halves of a block name
-   (`2 - 12 Step2 2 - TRS MIDI Out`), so it is removed wherever it appears.
-4. **Firmware updates verified over `--midi-backend wms`** on this machine: QuNexus 2.2.1, SoftStep
-   2.0.4 then 2.0.8, and 12 Step 1.0.10 — bootloader entry, chunked transfer, reboot, rediscovery and
-   version confirmation, all with exit 0. The 12 Step is discovered over WMS without `--app-port`
-   since `cd25104`.
+- `68c2988`: ports are found by any of their Windows names (classic or new-style), via the fork's
+  `getPortNames()`. `inc/rtmidi` at `03bb5a6` on `dev-wms`.
+- RtMidi warnings are hidden by default; `--midi-warnings` shows them. They're about the system's
+  ports (e.g. a WMS device whose groups have no MIDI 1.0 port), not the transfer.
+- Interactive mode starts when the only arguments are the global options (`--midi-backend`,
+  `--timestamp`, `--midi-warnings`). Before, `--midi-backend winmm` alone failed with
+  "No SysEx file specified".
+- The interactive scan prints one line per family as it goes, with the port, state and time, then
+  the total. It used to sit on "Scanning connected MIDI devices ..." with no output.
+- The "Port translations" table no longer prints on every connect; `--list-normalized` shows it.
+- The transfer progress line fits in 80 columns. At ~130 it wrapped in a 120-column console, and
+  `\r` can't redraw a wrapped line, so every update became a new line.
+- On Windows older than 11 25H2 the backend line says the OS doesn't include WMS, instead of RtMidi's
+  "service is not running and could not be started" (the bundled DLL loads, so RtMidi blames the
+  service).
 
-**Open:** `lib/MIDI_CPP` (`dec4b78`) pins its nested `examples/rtmidi` at `04155bb`, so it is one
-commit behind `inc/rtmidi` again. SendSysEx does not build that copy.
+### Tested
 
-### Earlier (2026-09-11)
+- Windows 11 25H2 (build 26200), WMS and WinMM: `-l`, `--id-request`, `--list-normalized`,
+  interactive scan, on SoftStep 2.0.9 and 12 Step.
+- Windows 11 21H2 VM (build 22000), WinMM fallback: interactive scan and a full 12 Step 1.1.0 update
+  (238 chunks, every reply OK). That run predates the progress-line and backend-reason fixes.
 
-1. **`inc/rtmidi` pin `edb5985` → `f90f98e`.** On the fork's `sysex-send-flowcontrol`:
-   - `f3d37ae` merges the WinMM fixes from `pr/winmm-send-path`.
-   - `f90f98e` follows up so a failed send leaves the SysEx framing state unchanged, so a retried span
-     is routed the same way.
+### Open before the 1.0.1 release
 
-   The upstream PR branch carries both as a single commit, `90cb723`. The fork keeps its API
-   (`int sendMessage`, `drain()`, the WMS backend), and all of it is pushed to Muse-Kinetics/rtmidi.
-   The WinMM backend changes:
-   - SysEx is routed by framing state, not length. A final span of 1–3 bytes used to go through
-     `midiOutShortMsg()` and never reach the device (thestk/rtmidi #373).
-   - The `MIDIHDR` is heap-allocated and freed only after `midiOutUnprepareHeader()` succeeds. The
-     unprepare wait is a bounded 5 s deadline (#377).
-   - `MidiInWinMM::closePort()` teardown is safe. It used to crash the process (`0xC0000409`) when a
-     device rebooted or disappeared with an input port open, e.g. at the end of `--fw-update` (#376).
-   - **The WinMM busy-retry loop is removed.** See `decisions.md`.
+1. **RtMidi WinMM `getPortNames()` speed-up, under review on the fork.** In `03bb5a6` every WinMM
+   port's `getPortNames()` calls `MidiLegacyPortDeviceInformation::FindAll()` (~0.3 s each). With
+   ~30 ports, `-l` over WinMM takes 9.4 s and the interactive scan 105 s. The local fix caches one
+   `FindAll()` per direction, keyed on each WinMM port's device-interface path, with a 3 s
+   lifetime: `-l` 1.0 s, scan 7.4 s, WMS unchanged, identical output. It's uncommitted in
+   `inc/rtmidi`; the release should pin the reviewed fork commit. Still to check: hot-plug, a
+   rename in Windows MIDI Settings, and swapping two identical units.
+2. Rerun on the 21H2 VM with the current build, then Windows 10 and Windows 11 24H2 VMs (WinMM
+   fallback, port names, one update each).
+3. Package, sign, tag `v1.0.1`, publish (`RELEASING.md`). Bump the nested rtmidi copy in
+   `lib/MIDI_CPP` to the same fork commit.
 
-   Hardware results (Windows 11, `--midi-backend winmm`):
-   - **#373 comparison, QuNexus and SoftStep:** single-message images in 492/495-byte windows, so the
-     final window is 3 or 2 bytes. Old fork: 3/3 failures (`MMSYSERR_INVALPARAM`, device left in its
-     bootloader). Fixed code: passes.
-   - **#376:** the QuNexus restore no longer crashes; it exits 0 with the version confirmed.
-   - **Fault injection:** a local test build forced seven WinMM failure paths (output prepare/send/
-     unprepare errors, a driver that never releases, `midiOutClose` busy, `midiInUnprepareHeader`
-     failing on close). All seven were handled without a crash, and the bounded waits measured ~5 s.
-   - **Which build ran what:**
-     - The firmware-update tests ran on the `pr/winmm-send-path` build.
-     - The merged `f3d37ae` build is smoke-tested with identity requests over WMS and WinMM.
-     - `f90f98e` (the retry-state follow-up) was build-verified at the time; firmware updates on
-       its descendant `cd25104` are hardware-verified over WMS (see 2026-09-13 above).
-2. **12 Step not discovered over WinMM — fixed in `src/deviceDatabase.cpp`.**
-   - **Cause:** Windows prefixes an already-taken device name with `<n> - ` (`2 - 12 Step2 8`,
-     `MIDIOUT2 (2 - 12 Step2) 12`). The WinMM/UWP normalizers kept the prefix, so nothing matched the
-     family.
-   - **Fix:** they now strip `<digits> - `.
-   - **Verified offline:** the four names this machine reported now map to control surface /
-     TRS MIDI out / CV out. SoftStep, 12 Step gen 1 and other devices are unchanged.
+### Later
 
-### Uncommitted in this checkout (12 Step 1.1.0)
-
-- `syx/12Step/12 Step Firmware v1.1.0_cs512.syx` (new, 90220 bytes) and `data/families/12step.json`.
-  `firmware_1_1_0` takes default/latest, `firmware_1_0_10` is marked superseded, and
-  `identity.applicationPidLsb` becomes `[19, 20, 22]`.
-- 1.1.0 is 1.0.10 renumbered - the 12 Step display cannot show a two-digit field - plus one wire
-  change: a 12 Step 1 now reports MIDI product ID 19 (0x13) to match the USB product ID it has
-  enumerated with since 1.0.9. 20 stays in the list for units still on older firmware. A host
-  addressing a unit should send 22, which every version accepts.
-- Flashed and verified on a 12 Step 2 (reports 0x16, application 1.1.0, 28/28 host suite).
-
-### Recently landed on `main`
-
-- `de23acc` — SoftStep **2.0.9** is the default/latest payload: each hardware revision reports
-  its own USB and MIDI product ID (SS1 = 10, SS2 = 11, SS3 = 13), so an SS1 and an SS2 are
-  finally distinguishable on the wire. Verified on a SoftStep 2 (USB 000C -> 000B, MIDI 0x0B,
-  26-test suite green). 2.0.8 is marked superseded.
-- `e775eab` / `678ab5c` — 12 Step firmware **1.0.10** is the default payload: tether tare fix,
-  preset/settings/globals read-back, factory-preset and settings reset commands. `678ab5c` rebuilt
-  the image so it refuses `REQUEST_PRESET` during a setlist download. `e775eab` also records the
-  firmware-source evidence for the 12 Step CRC/trailer flags.
-- `7c35931` — `lib/MIDI_CPP` → `66874eb`, which moves its nested `examples/rtmidi` to `f3d37ae`.
-- `746340b` — SoftStep **2.0.8** is the default/latest payload (tether calibration modes stream raw
-  ADC again; preset/settings/globals read-back). Verified over WMS on a SoftStep 3.
-- `c08c9a8` — per-family `transport.requiresSignedCrc` / `transport.usesLegacyTrailer`, and
-  `lib/MIDI_CPP` bumped to `11f5e11` (`setSignedCrc()` / `setTrailerFormat()`). SoftStep is proven
-  from captured bytes; 12 Step was verified against its firmware source in `e775eab`. SendSysEx
-  itself does not read these flags yet.
-- `20b672c` — `.gitmodules` tracks `inc/rtmidi` on `sysex-send-flowcontrol` (was `WMS`).
-- `3be3cb9` — `-f` overrides the firmware payload in `--fw-update`. `--fw-version` restores the
-  version match.
-- `0a7ffab` — EM Pro family added; POLICY-00 added to `guidelines.md`.
-- `4eeb27b` — bootloader-install dump-gate safety fixes and the Linux/ALSA send path. The first
-  end-to-end Linux bootloader install succeeded on 2026-09-06; see `blockers.md` → Resolved and
-  `decisions.md`.
-
-### Priority order (next)
-
-1. **Decide whether Linux joins the supported platform list.** The full path works; it is a
-   packaging/support-policy call.
-2. **Reconcile the `WMS` branch** (`origin/WMS`, `56580a7`, cmake/rtmidi refactor, not in `main`).
-   Merge it or consciously defer. `origin/bootloader_ug` is fully merged into `main`.
-
-### Phase
-
-Post-v0.15.0 — unreleased maintenance on `main` (device database, payloads, RtMidi WinMM fixes).
+- Decide whether Linux joins the supported platform list. The full path works.
+- `origin/WMS` (`56580a7`) predates the 6.1.0 rebase and is likely obsolete; confirm and delete.
+- Drop the bundled `Windows.Devices.Midi2` DLL once the November 2026 Windows update ships the API.

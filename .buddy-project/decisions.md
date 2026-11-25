@@ -4,17 +4,18 @@
 
 `inc/rtmidi` is pinned to the Muse-Kinetics RtMidi fork, which adds Windows MIDI Services (WMS) support. Upstream RtMidi does not support WMS. **Do not replace with upstream.**
 
-`.gitmodules` tracks the fork's **`sysex-send-flowcontrol`** branch (since `20b672c`; previously `WMS`). It is a superset of `WMS` that adds:
-- CoreMIDI flow-controlled `MIDISendSysex` with `drain()`
+`.gitmodules` tracks the fork's **`dev-wms`** branch (since `ff0991a`; before that `mk-current`, `sysex-send-flowcontrol` and `WMS`). For 1.0.0 the fork was rebased on RtMidi 6.1.0, which has the in-box Windows MIDI Services backend; ours adds on top:
 - `int sendMessage` on every backend
-- ALSA partial-SysEx sends
-- the WinMM send/close fixes (`f3d37ae`, `f90f98e`)
+- CoreMIDI flow-controlled `MIDISendSysex` with `drain()`
+- `getPortNames()`: every name a port has (classic and new-style Windows names), not just the one shown
 
-The Qt editors (SoftStep, QuNeo, QuNexus, 12 Step, K-Mix) still pin the older `WMS` commit (`b79b83e`); they have not moved to this branch.
+Changes to the fork are reviewed on the fork before sendsysex pins them.
 
 ## Both WinMM and WMS compiled into every Windows build
 
-Rather than shipping separate WinMM and WMS binaries, both backends are always compiled in. The CLI probes for the WMS SDK runtime at startup and falls back to WinMM automatically. This mirrors the SoftStep editors and simplifies distribution.
+Rather than shipping separate WinMM and WMS binaries, both backends are always compiled in. At startup the CLI asks RtMidi's `checkApiAvailability()` whether WMS can run and falls back to WinMM otherwise, printing why. WMS needs Windows 11 25H2 or later; until the November 2026 Windows update includes the `Windows.Devices.Midi2` API, the release bundles Microsoft's preview DLL next to the exe.
+
+On Windows older than 25H2 the bundled DLL loads but there's no MIDI service, so RtMidi reports "service not running and could not be started". `midiBackend.cpp` replaces that with "this version of Windows doesn't include it" below build 26200 (1.0.1), since the original reads as a fault on the user's PC.
 
 ## Per-family timing and identity live in JSON, not code
 
@@ -214,5 +215,14 @@ a 12 Step2 over WinMM as `2 - 12 Step2 8` and `MIDIOUT2 (2 - 12 Step2) 12`. The 
 of the USB product string, so `normalizeWinMM` / `normalizeWinUWP` strip a leading `<digits> - `
 before lookup.
 
-Names that merely start with digits, like "12 Step", are untouched. The WMS normalizer is unchanged,
-because WMS endpoint names don't carry the prefix.
+Names that merely start with digits, like "12 Step", are untouched. WMS turned out to carry the
+prefix too, in both halves of a block name (`2 - 12 Step2 2 - TRS MIDI Out`), so its own normalizer
+(`3931ddf`) strips it wherever it appears.
+
+## Diagnostic output is opt-in (1.0.1)
+
+Normal runs show only what the user acts on. RtMidi's non-fatal warnings go through
+`MidiApi::setDefaultErrorCallback()` and are dropped unless `--midi-warnings` is given; fatal errors
+still throw. The "Port translations" table prints only for `--list-normalized`, not on every
+connect. The transfer progress line stays under 80 columns, because a wrapped line can't be redrawn
+with `\r` and turns every update into a new line.

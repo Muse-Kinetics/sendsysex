@@ -43,12 +43,12 @@ text. The moment you would run `git commit` — STOP.
 ## Release Process
 
 - Windows releases require the SafeNet signing token (office-only). See `RELEASING.md`.
-- macOS builds are unsupported/undocumented for public release as of v0.13.0.
-- Run `package-release.ps1` from a Developer PowerShell with MSVC on PATH.
+- macOS releases ship a universal notarized `.pkg` from `package-release-macos.sh` (see `decisions.md`).
+- Run `package-release.ps1` from a Developer PowerShell with MSVC on PATH and `WindowsMidiServices_ROOT` set; it refuses a WinMM-only package without `-AllowWinMMOnly`.
 
 ## Submodules
 
-- `inc/rtmidi` — Muse-Kinetics RtMidi fork, tracked branch `sysex-send-flowcontrol` (see `.gitmodules`). Do not update to upstream RtMidi. Push a fork commit to Muse-Kinetics/rtmidi *before* pushing a sendsysex commit that pins it, or fresh clones cannot fetch the submodule.
+- `inc/rtmidi`: Muse-Kinetics RtMidi fork, tracked branch `dev-wms` (see `.gitmodules`). Do not update to upstream RtMidi. Push a fork commit to Muse-Kinetics/rtmidi *before* pushing a sendsysex commit that pins it, or fresh clones cannot fetch the submodule.
 - `lib/MIDI_CPP` — update only with intention.
 - Always run `git submodule update --init --recursive` after cloning or pulling.
 

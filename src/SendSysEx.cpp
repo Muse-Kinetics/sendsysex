@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -122,6 +123,7 @@ struct CliOptions
     bool bootloaderInstall = false;  // --bootloader-install <family>: guided end-to-end trojan install
     std::string blOutDir;            // --out-dir: where the session log + captured image go
     bool timestampOutput = false;    // --timestamp: prefix every line of output with a wall-clock timestamp
+    bool midiWarnings = false;       // --midi-warnings: show RtMidi's non-fatal warnings (hidden by default)
 };
 
 // Prefixes every line written to std::cout with a "[HH:MM:SS.mmm] " wall-clock
@@ -199,6 +201,8 @@ void printHelp()
         << "  SendSysEx --fw-update <family> [-f <file.syx>] [--fw-version <ver>] [-t <sec>]\n"
         << "  SendSysEx --id-request <family> [-t <sec>]\n"
         << "  SendSysEx --bootloader-install <family>\n"
+        << "  SendSysEx [--midi-backend <winmm|wms>] [--timestamp] [--midi-warnings]\n"
+        << "                              No command: start interactive mode.\n"
         << "  On Windows, any command also accepts --midi-backend <winmm|wms>.\n"
         << "  For the legacy trojan-bootloader install and its --bl-* tools, see --help-bootloader.\n"
         << "\nPorts:\n"
@@ -259,6 +263,9 @@ void printHelp()
         << "                              detecting. 'wms' fails if the Windows MIDI Services\n"
         << "                              runtime isn't present rather than falling back to WinMM.\n"
         << "  --timestamp                 Prefix every output line with [HH:MM:SS.mmm].\n"
+        << "  --midi-warnings             Show the MIDI library's non-fatal warnings (hidden\n"
+        << "                              by default), e.g. why a port's name differs from\n"
+        << "                              the one other applications show.\n"
         << "  -h, --help                  Show this help.\n"
         << "  --help-bootloader           Show the legacy trojan-bootloader install help.\n"
         << "\nNotes:\n"
@@ -378,8 +385,7 @@ void listNormalizedPorts(const std::string &familyName)
     if (!refreshed && !device.getLastError().empty())
         std::cout << "Note: " << device.getLastError() << "\n";
 
-    if (!refreshed || device.getState() != kmiDevice::State::connected)
-        device.printPortTranslations();
+    device.printPortTranslations();
 }
 
 // SysExChunk and findSysExChunks() now live in sysExChunking.h, shared with
@@ -481,16 +487,16 @@ CliOptions parseArguments(int argc, const char *argv[])
 {
     CliOptions options;
 
-    if (argc < 2)
-    {
-        // Bare invocation -> interactive mode (not help).
-        options.interactive = true;
-        return options;
-    }
+    // No arguments, or only global options, means interactive mode.
+    bool sawCommandArg = false;
 
     for (int i = 1; i < argc; ++i)
     {
         const std::string arg = argv[i];
+
+        // Values consumed with argv[++i] below never reach this check.
+        if (arg != "--midi-backend" && arg != "--timestamp" && arg != "--midi-warnings")
+            sawCommandArg = true;
 
         if (arg == "-h" || arg == "--help")
         {
@@ -838,6 +844,11 @@ CliOptions parseArguments(int argc, const char *argv[])
             options.timestampOutput = true;
             continue;
         }
+        if (arg == "--midi-warnings")
+        {
+            options.midiWarnings = true;
+            continue;
+        }
         if (arg == "--bl-decode")
         {
             options.blDecodeOnly = true;
@@ -998,7 +1009,21 @@ CliOptions parseArguments(int argc, const char *argv[])
         return options;
     }
 
+    if (!sawCommandArg)
+        options.interactive = true;
+
     return options;
+}
+
+// Hides RtMidi warnings unless --midi-warnings; fatal errors still throw after this returns.
+bool gShowMidiWarnings = false;
+
+void rtMidiDefaultErrorCallback(RtMidiError::Type type, const std::string &errorText, void * /*userData*/)
+{
+    if (!gShowMidiWarnings)
+        return;
+    if (type == RtMidiError::WARNING || type == RtMidiError::DEBUG_WARNING)
+        std::cerr << "RtMidi warning: " << errorText << "\n";
 }
 
 // Legacy (pre-bootloader) firmware-version query for SoftStep / 12 Step. These
@@ -2290,19 +2315,58 @@ struct ScopedCoutMute
     ~ScopedCoutMute() { std::cout.rdbuf(old); }
 };
 
+// One line per connected device; families that aren't connected are overwritten on a console.
+std::string scanResultText(const DeviceEntry &e)
+{
+    if (!e.responding)
+        return "NOT RESPONDING";
+    std::string s = e.modeLabel;
+    if (!e.versionStr.empty())
+        s += " v" + e.versionStr;
+    return s;
+}
+
 std::vector<DeviceEntry> scanConnectedDevices()
 {
     std::vector<DeviceEntry> devices;
     const std::vector<std::string> families = listFamilyIds();
     ScopedCoutMute mute; // keep the probe internals out of the menu
+    std::ostream progress(mute.old); // ...but not this
+    const bool overwrite = gInteractiveColor; // a live console that understands \r and ESC[K
+    const auto scanStart = std::chrono::steady_clock::now();
+
     for (std::size_t i = 0; i < families.size(); ++i)
     {
+        deviceDatabase db;
+        db.loadFamily(families[i]);
+        const std::string name = db.getDisplayName().empty() ? families[i] : db.getDisplayName();
+        const std::string counter = "[" + std::to_string(i + 1) + "/" + std::to_string(families.size()) + "] ";
+
+        progress << (overwrite ? "\r\033[K" : "") << "  " << counter << name << " ..." << std::flush;
+        const auto t0 = std::chrono::steady_clock::now();
+
         DeviceEntry e;
         bool present = false;
         queryDeviceIdentity(families[i], e, present);
+
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::ostringstream took;
+        took << std::fixed << std::setprecision(1) << secs << " s";
+
         if (present)
+        {
+            const std::string line = "  " + counter + name + "  \"" + e.portName + "\"  " + scanResultText(e) + "  (" + took.str() + ")";
+            progress << (overwrite ? "\r\033[K" : "\n") << (e.responding ? line : red(line)) << "\n" << std::flush;
             devices.push_back(e);
+        }
+        else if (!overwrite)
+            progress << " not connected (" << took.str() << ")\n" << std::flush;
     }
+
+    const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - scanStart).count();
+    std::ostringstream took;
+    took << std::fixed << std::setprecision(1) << total << " s";
+    progress << (overwrite ? "\r\033[K" : "") << "  Scan finished in " << took.str() << ".\n" << std::flush;
     return devices;
 }
 
@@ -2491,6 +2555,10 @@ int main(int argc, const char *argv[])
     TimestampStreambuf timestampBuf(std::cout.rdbuf());
     if (options.timestampOutput)
         std::cout.rdbuf(&timestampBuf);
+
+    // Before midiBackend::initialize(), which is the first code to touch RtMidi.
+    gShowMidiWarnings = options.midiWarnings;
+    MidiApi::setDefaultErrorCallback(&rtMidiDefaultErrorCallback);
 
     std::string midiBackendError;
     if (!midiBackend::initialize(options.midiBackendOverride, midiBackendError))

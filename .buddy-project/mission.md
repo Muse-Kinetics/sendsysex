@@ -18,11 +18,11 @@
     that's an open policy decision.
 - Windows is the primary release target; macOS ships a notarized `.pkg` for developer/QA and field use
 - Device knowledge lives in `data/families/*.json` + `data/kmi_device_database.json`; the CLI is generic
-- The Muse-Kinetics RtMidi fork (`inc/rtmidi`, branch `sysex-send-flowcontrol`) is a hard dependency — do not replace it with upstream RtMidi
+- The Muse-Kinetics RtMidi fork (`inc/rtmidi`, branch `dev-wms`) is a hard dependency; do not replace it with upstream RtMidi
 - MIT licensed; public GitHub repo
 
 ## Success Criteria
 
 - Reliable firmware update for all supported KMI families (12 Step, BopPad, EM Pro, K-Board, KBP4, MalletStation, MimicHub, QuNeo, QuNexus, SoftStep, SoundStation)
-- Zero regressions on Windows WinMM and WMS backends (validated on hardware as of v0.15.0)
-- Minimal binary with no runtime deps beyond the OS MIDI stack
+- Zero regressions on Windows WinMM and WMS backends (validated on hardware as of 1.0.1)
+- Minimal binary with no runtime deps beyond the OS MIDI stack (plus, on Windows, the bundled `Windows.Devices.Midi2` preview DLL until Windows ships it)

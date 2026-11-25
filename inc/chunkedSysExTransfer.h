@@ -368,7 +368,7 @@ inline bool sendChunkedFileToPort(RtMidiOut &midiOut,
                     midiOut.sendMessage(&window);
                     sent += sizeToSend;
                     bytesSentOverall += sizeToSend;
-                    printProgress(bytesSentOverall, totalBytes, sizeToSend, startTime);
+                    printProgress(bytesSentOverall, totalBytes, startTime);
 
                     if (sent < chunk.length)
                     {
@@ -387,7 +387,7 @@ inline bool sendChunkedFileToPort(RtMidiOut &midiOut,
                                                  bytes.begin() + chunk.offset + chunk.length);
                 midiOut.sendMessage(&whole);
                 bytesSentOverall += chunk.length;
-                printProgress(bytesSentOverall, totalBytes, chunk.length, startTime);
+                printProgress(bytesSentOverall, totalBytes, startTime);
             }
         }
         catch (RtMidiError &error)
@@ -520,9 +520,10 @@ inline bool sendChunkedFileToPort(RtMidiOut &midiOut,
                 // newline-broken lines (one per attempt) - that visibility is
                 // what surfaced the 2026-08-25 SoftStep timing issue and must
                 // not be lost.
-                std::string suffix = "  reply OK (" + std::to_string(chunks.size() - i - 1) + " left)";
-                if (suffix.size() < 24)
-                    suffix.append(24 - suffix.size(), ' ');
+                // Padded so a shorter count overwrites a longer one; keep the line under 80 columns.
+                std::string suffix = "  OK (" + std::to_string(chunks.size() - i - 1) + " left)";
+                if (suffix.size() < 16)
+                    suffix.append(16 - suffix.size(), ' ');
                 std::cout << suffix << std::flush;
             }
             else

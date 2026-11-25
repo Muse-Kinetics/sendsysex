@@ -4,15 +4,15 @@ description: >-
   family-aware two-step bootloader firmware updates on KMI/Muse Kinetics
   hardware. Device knowledge lives in data/families/*.json; MIT-licensed public
   repo. Uses the Muse-Kinetics RtMidi fork (inc/rtmidi submodule, branch
-  sysex-send-flowcontrol).
+  dev-wms).
 repository: git@github.com:Muse-Kinetics/sendsysex.git
 status: active
 visibility: public
-phase: post-v0.15.0 — unreleased maintenance (device database, payloads, RtMidi WinMM fixes)
+phase: 1.0.1 on main, release pending (RtMidi WinMM review, VM tests)
 owner: Eric Bateman <eric@musekinetics.com>
 responsible_buddy: SiliconDreams
 created: "2026-08-25"
-last_updated: "2026-09-11"
+last_updated: "2026-11-25"
 peer_buddies: []
 tags:
   - midi

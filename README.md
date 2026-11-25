@@ -5,8 +5,8 @@ Command-line utility to send MIDI SysEx messages, with support for two-step boot
 Eric Bateman  
 eric@musekinetics.com
 
-Version 1.0.0  
-Last updated: 2026-10-15
+Version 1.0.1  
+Last updated: 2026-11-25
 
 Licensed under the [MIT License](LICENSE).
 
@@ -70,8 +70,8 @@ cmake -G "Visual Studio 17 2022" -A x64 -B build/msvc
 
 #### Building with Windows MIDI Services
 
-`inc/rtmidi` is pinned to the Muse-Kinetics fork of RtMidi (RtMidi 6.1.0 plus the
-`int` return from `sendMessage()` and `drain()`). Its Windows MIDI Services (WMS)
+`inc/rtmidi` is pinned to the Muse-Kinetics fork of RtMidi (RtMidi 6.1.0 plus
+`drain()`, `getPortNames()` and an `int` return from `sendMessage()`). Its Windows MIDI Services (WMS)
 backend uses Microsoft's in-box `Windows.Devices.Midi2` API. Windows doesn't include
 that API yet, so until it does (see [Windows MIDI Services](#windows-midi-services)
 below) it comes from Microsoft's NuGet package, and SendSysEx ships Microsoft's DLL
@@ -143,8 +143,10 @@ Run `SendSysEx -l`. The `MIDI backend:` line near the top says
 `Windows MIDI Services` when it's in use, or which backend it chose instead and why.
 The usual reasons:
 
-- *The Windows MIDI Services API ... is missing*: Windows is older than 11 25H2, or
-  the two files above aren't next to `SendSysEx.exe`.
+- *This version of Windows doesn't include it*: Windows is older than 11 25H2.
+  That's fine; WinMM handles everything except the bootloader installs.
+- *The Windows MIDI Services API ... is missing*: the two files above aren't next to
+  `SendSysEx.exe`.
 - *Windows is set to use its legacy MIDI stack*: Microsoft explains how to switch in
   [How to change API mode](https://microsoft.github.io/MIDI/kb/how-to-change-api-mode/).
 - *The Windows MIDI Service is not running*: restart the PC; if that doesn't help,
@@ -171,6 +173,9 @@ For problems with Windows MIDI Services itself, Microsoft answers on the
 sync with the actual argument parser. Two modes:
 
 ```sh
+# Interactive mode: no command, optionally with only the global options below
+SendSysEx [--midi-backend <winmm|wms>] [--timestamp] [--midi-warnings]
+
 # Raw send mode: send a file directly to a port
 SendSysEx -p <port number> -f <file.syx>
 SendSysEx -n <port name>  -f <file.syx>
@@ -195,13 +200,22 @@ SendSysEx --fw-update SoftStep
 SendSysEx --fw-update BopPad --midi-backend winmm
 ```
 
+**Global options**, accepted by every mode including interactive:
+
+- `--midi-backend <winmm|wms>`: Windows only; see [Choosing the MIDI backend](#choosing-the-midi-backend).
+- `--timestamp`: prefix every output line with `[HH:MM:SS.mmm]`.
+- `--midi-warnings`: show the MIDI library's non-fatal warnings, which are hidden by
+  default. They're about the system's ports rather than the transfer, e.g. a Windows
+  MIDI Services device whose port names may differ from other applications'. Turn
+  this on if a device isn't found by name.
+
 ---
 
 ## Dependencies
 
 All required submodules; `git submodule update --init --recursive` (step 1 above) fetches them all.
 
-- [RtMidi](https://www.music.mcgill.ca/~gary/rtmidi/), Muse-Kinetics fork (6.1.0 plus `int sendMessage()` and `drain()`), pinned as the `inc/rtmidi` submodule
+- [RtMidi](https://www.music.mcgill.ca/~gary/rtmidi/), Muse-Kinetics fork (6.1.0 plus `int sendMessage()`, `drain()` and `getPortNames()`), pinned as the `inc/rtmidi` submodule
 - [MIDI_CPP](https://github.com/Muse-Kinetics/midi_cpp) — pinned as the `lib/MIDI_CPP` submodule; SysEx framing and device-metadata parsing, compiled directly into the binary
 - [nlohmann/json](https://github.com/nlohmann/json) — pinned as the `lib/json` submodule (header-only); parses the family database JSON in `data/families/`
 - [MIDI-Sysex-MFG-IDs](https://github.com/insolace/MIDI-Sysex-MFG-IDs) — pinned as the `lib/syxMfg` submodule; manufacturer-ID lookup table used by `--id-request`'s printed identity reply

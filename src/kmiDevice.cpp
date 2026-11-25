@@ -110,9 +110,6 @@ void kmiDevice::setPortNameOverride(const std::string &appPortName, const std::s
 
 bool kmiDevice::refreshPorts()
 {
-    const std::string previousActiveOutput = activeOutputPortName_;
-    const State previousState = state_;
-
     visibleInputPorts_.clear();
     visibleOutputPorts_.clear();
     matchedInputPorts_.clear();
@@ -216,10 +213,7 @@ bool kmiDevice::refreshPorts()
         state_ = bootloaderByName ? State::bootloader : State::connected;
     }
 
-    if (state_ == State::connected && !activeOutputPortName_.empty())
-        if (previousState != State::connected || previousActiveOutput != activeOutputPortName_)
-            printPortTranslations();
-
+    // Port translations print only for --list-normalized.
     return true;
 }
 
@@ -675,7 +669,7 @@ bool kmiDevice::sendFileToOpenPort(RtMidiOut &midiOut,
         {
             midiOut.sendMessage(&bytes);
             bytesSent = bytes.size();
-            printProgress(bytesSent, bytes.size(), bytes.size(), startTime);
+            printProgress(bytesSent, bytes.size(), startTime);
         }
         else
         {
@@ -685,7 +679,7 @@ bool kmiDevice::sendFileToOpenPort(RtMidiOut &midiOut,
                 std::vector<unsigned char> chunk(bytes.begin() + bytesSent, bytes.begin() + bytesSent + sizeToSend);
                 midiOut.sendMessage(&chunk);
                 bytesSent += sizeToSend;
-                printProgress(bytesSent, bytes.size(), sizeToSend, startTime);
+                printProgress(bytesSent, bytes.size(), startTime);
 
                 if (bytesSent < bytes.size() && chunkDelayMs > 0)
                     std::this_thread::sleep_for(std::chrono::milliseconds(chunkDelayMs));
