@@ -1,6 +1,6 @@
 # Current Task
 
-## Status (2026-11-25): 1.0.1 on `main`, release pending
+## Status (2026-12-01): 1.0.1 release in progress
 
 Version **1.0.1** (`CMakeLists.txt`, README in sync). 1.0.0 was committed (`6d94713`) but never
 tagged or published; the latest GitHub release is still v0.15.0. 1.0.1 is the first 1.x release.
@@ -8,7 +8,7 @@ tagged or published; the latest GitHub release is still v0.15.0. 1.0.1 is the fi
 ### In 1.0.1 since `6d94713`
 
 - `68c2988`: ports are found by any of their Windows names (classic or new-style), via the fork's
-  `getPortNames()`. `inc/rtmidi` at `03bb5a6` on `dev-wms`.
+  `getPortNames()`. `inc/rtmidi` at `03bb5a6` on `dev-wms` (now `fac7b7a`, below).
 - RtMidi warnings are hidden by default; `--midi-warnings` shows them. They're about the system's
   ports (e.g. a WMS device whose groups have no MIDI 1.0 port), not the transfer.
 - Interactive mode starts when the only arguments are the global options (`--midi-backend`,
@@ -30,19 +30,23 @@ tagged or published; the latest GitHub release is still v0.15.0. 1.0.1 is the fi
 - Windows 11 21H2 VM (build 22000), WinMM fallback: interactive scan and a full 12 Step 1.1.0 update
   (238 chunks, every reply OK). That run predates the progress-line and backend-reason fixes.
 
-### Open before the 1.0.1 release
+### RtMidi WinMM `getPortNames()` cache (landed 2026-12-01)
 
-1. **RtMidi WinMM `getPortNames()` speed-up, under review on the fork.** In `03bb5a6` every WinMM
-   port's `getPortNames()` calls `MidiLegacyPortDeviceInformation::FindAll()` (~0.3 s each). With
-   ~30 ports, `-l` over WinMM takes 9.4 s and the interactive scan 105 s. The local fix caches one
-   `FindAll()` per direction, keyed on each WinMM port's device-interface path, with a 3 s
-   lifetime: `-l` 1.0 s, scan 7.4 s, WMS unchanged, identical output. It's uncommitted in
-   `inc/rtmidi`; the release should pin the reviewed fork commit. Still to check: hot-plug, a
-   rename in Windows MIDI Settings, and swapping two identical units.
-2. Rerun on the 21H2 VM with the current build, then Windows 10 and Windows 11 24H2 VMs (WinMM
-   fallback, port names, one update each).
-3. Package, sign, tag `v1.0.1`, publish (`RELEASING.md`). Bump the nested rtmidi copy in
-   `lib/MIDI_CPP` to the same fork commit.
+At `03bb5a6` every WinMM port's `getPortNames()` called `MidiLegacyPortDeviceInformation::FindAll()`
+(~0.3 s each): with ~30 ports, `-l` over WinMM took 9.4 s and the interactive scan 105 s. Fork
+`fac7b7a` caches it per direction, keyed on WinMM's port list (names and device interface paths),
+with a 10 s lifetime (1 s if WMS is behind WinMM): `-l` 1.0 s, scan 7.4 s, same output. Reviewed on
+the fork; checked with hot-plugs, two 12 Step 1s swapping sockets, and a rename. `inc/rtmidi` and
+MIDI_CPP's `examples/rtmidi` (MIDI_CPP `9ffae57`) both pin `fac7b7a`.
+
+Found while testing, fixed upstream later: WinMM `getPortName()` ignores a failed
+`midiIn/OutGetDevCaps`, so a device being removed can show a garbage name for a few seconds. It's
+on the RtMidi 6.1.1 list and will be merged forward.
+
+### Open
+
+1. Package, sign, tag `v1.0.1`, publish (`RELEASING.md`).
+2. Not yet run on Windows 10 or Windows 11 24H2 VMs, or on the 21H2 VM with the final build.
 
 ### Later
 

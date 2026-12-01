@@ -31,7 +31,7 @@ universal notarized `.pkg`, Windows signed zip); 1.0.0 was committed but never t
   progress in interactive mode, an 80-column progress line, and a plain reason when Windows is too
   old for WMS.
 
-The 1.0.1 release waits on an RtMidi WinMM speed-up under review on the fork. See `current-task.md`.
+The RtMidi WinMM `getPortNames()` cache landed as fork `fac7b7a`. See `current-task.md`.
 
 The four firmware-update reliability mechanisms (all tool + `data/families/*.json`, **no MIDI_CPP
 change**) are described in full in `decisions.md`:
@@ -51,8 +51,8 @@ change**) are described in full in `decisions.md`:
 
 **Submodules:**
 - `inc/rtmidi` is the Muse-Kinetics RtMidi fork, tracking `dev-wms` (RtMidi 6.1.0 plus `int
-  sendMessage()`, `drain()`, `getPortNames()`), pinned at `03bb5a6`.
-- `lib/MIDI_CPP` is at `e46dec9`; its nested `examples/rtmidi` is also `03bb5a6`. SendSysEx only
+  sendMessage()`, `drain()`, `getPortNames()`), pinned at `fac7b7a`.
+- `lib/MIDI_CPP` is at `9ffae57`; its nested `examples/rtmidi` is also `fac7b7a`. SendSysEx only
   compiles MIDI_CPP's `src/`, but keep the two rtmidi pins equal.
 
 ## Repository Layout
@@ -103,7 +103,7 @@ dist/         — Release zips and checksums (gitignored)
 ## What needs to happen next
 
 See `current-task.md`. In short:
-1. Land the reviewed RtMidi WinMM speed-up, finish the VM tests, release 1.0.1.
+1. Release 1.0.1, then run it on the Windows 10 and 11 24H2 VMs.
 2. Decide on Linux support.
 3. Retire `origin/WMS`.
 

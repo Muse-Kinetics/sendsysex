@@ -8,11 +8,11 @@ description: >-
 repository: git@github.com:Muse-Kinetics/sendsysex.git
 status: active
 visibility: public
-phase: 1.0.1 on main, release pending (RtMidi WinMM review, VM tests)
+phase: 1.0.1 release (packaging and signing)
 owner: Eric Bateman <eric@musekinetics.com>
 responsible_buddy: SiliconDreams
 created: "2026-08-25"
-last_updated: "2026-11-25"
+last_updated: "2026-12-01"
 peer_buddies: []
 tags:
   - midi
