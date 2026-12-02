@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Blockers
 
 ## Code-signing certificate is office-only

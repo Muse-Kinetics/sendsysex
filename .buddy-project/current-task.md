@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Current Task
 
 ## Status (2026-12-01): 1.0.1 release in progress

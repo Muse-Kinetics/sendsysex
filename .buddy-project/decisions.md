@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Decisions
 
 ## Use the KMI WMS-fork of RtMidi (not upstream RtMidi)

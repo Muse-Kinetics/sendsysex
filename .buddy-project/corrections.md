@@ -1,4 +1,4 @@
-<!-- buddy:visibility=internal -->
+<!-- buddy:visibility=public -->
 # Corrections
 
 What we believed, what turned out to be true, how it was caught, and what it cost.

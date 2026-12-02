@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Mission
 
 **SendSysEx** is KMI/Muse Kinetics' open-source command-line utility for sending MIDI SysEx messages and performing firmware updates on KMI/MK hardware devices.

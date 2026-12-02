@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Commands
 
 All commands confirmed from `CMakeLists.txt`, `CMakePresets.json`, `README.md`, and `RELEASING.md`.

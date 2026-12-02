@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Handoff
 
 ## What This Project Is

@@ -1,4 +1,4 @@
-<!-- buddy:visibility=internal -->
+<!-- buddy:visibility=public -->
 # Public Comms Requirements
 
 Mandatory requirements for all buddies composing text or prose intended for
@@ -40,11 +40,6 @@ Ideal: `Public Comms Compliance score: 15/15 items scored above 90%, ready for y
 * Assume your audience will avoid reading excessive blocks of text and try not to lose them. For longer prose like executive summaries of action taken, PR bodies, thread comments, commit messages, try not to exceed 3-5 paragraphs, and try to keep paragraphs no longer than 3 sentences. If you're writing more than this, ask yourself - is the extra information you want to write important enough that including it might result in subsequent prose not being read?
 
 ## Notes
-
-Requirement 1 overlaps with `buddy project check`, which catches internal
-addresses, machine names, user paths, and embargoed product terms mechanically.
-Run it on public projects. It catches names, not descriptions, so it does not
-replace reading the prose.
 
 Add project-specific requirements below this line. No count needs updating
 anywhere: the buddy counts the list at review time.

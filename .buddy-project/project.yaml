@@ -1,22 +1,16 @@
 name: SendSysEx CLI
-description: >-
-  Cross-platform C++11 command-line utility for sending MIDI SysEx and running
-  family-aware two-step bootloader firmware updates on KMI/Muse Kinetics
-  hardware. Device knowledge lives in data/families/*.json; MIT-licensed public
-  repo. Uses the Muse-Kinetics RtMidi fork (inc/rtmidi submodule, branch
-  dev-wms).
+description: Cross-platform C++11 command-line utility for sending MIDI SysEx and running family-aware two-step bootloader firmware updates on KMI/Muse Kinetics hardware. Device knowledge lives in data/families/*.json; MIT-licensed public repo. Uses the Muse-Kinetics RtMidi fork (inc/rtmidi submodule, branch dev-wms).
 repository: git@github.com:Muse-Kinetics/sendsysex.git
 status: active
-visibility: public
 phase: 1.0.1 release (packaging and signing)
 owner: Eric Bateman <eric@musekinetics.com>
 responsible_buddy: SiliconDreams
+visibility: public
 created: "2026-08-25"
-last_updated: "2026-12-01"
-peer_buddies: []
+last_updated: "2026-12-01T17:21:59-08:00"
 tags:
-  - midi
-  - sysex
-  - firmware-update
-  - cli
-  - cpp11
+    - midi
+    - sysex
+    - firmware-update
+    - cli
+    - cpp11

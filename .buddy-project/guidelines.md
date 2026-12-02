@@ -1,3 +1,4 @@
+<!-- buddy:visibility=public -->
 # Guidelines
 
 ## POLICY-00 — NEVER commit or push without explicit prior approval
