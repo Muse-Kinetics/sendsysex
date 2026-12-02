@@ -1032,22 +1032,44 @@ void rtMidiDefaultErrorCallback(RtMidiError::Type type, const std::string &error
 // Request bytes are verbatim: F0 + KMI header + 50 zero pad + REQUEST_FW_VERSION
 // packet + F7. The reply is a FW_HEADER; its ASCII version digits are < 0x80 so
 // they survive 7-bit encoding and can be read straight from the raw reply.
-// Open the input ports belonging to the device itself, identified by the family
-// port marker ("SSCOM", "12"). Listening on *every* input port instead is unsafe:
-// any loopback in the system - ALSA's "Midi Through" port on Linux, a virtual
-// port, or a physical DIN out-to-in cable on any OS - echoes our own outgoing
-// request straight back, and a request built from the same KMI header looks
-// exactly like a device reply to the matchers below. Returns the opened ports;
-// the caller owns them.
+// Opens only the ports matching marker/exactMatch, never every input port: a loopback (ALSA Midi Through, a DIN cable) would otherwise echo our own request back as a false reply. Caller owns the returned ports.
 static std::vector<RtMidiIn *> openDeviceInputPorts(const std::string &marker,
                                                     RtMidiIn::RtMidiCallback callback,
-                                                    void *userData)
+                                                    void *userData,
+                                                    bool exactMatch = false)
 {
     std::vector<RtMidiIn *> ins;
     RtMidiIn probe(midiBackend::selectedApi());
     for (unsigned int i = 0; i < probe.getPortCount(); ++i)
     {
-        if (probe.getPortName(i).find(marker) == std::string::npos)
+        const std::string name = probe.getPortName(i);
+        const bool matches = exactMatch ? (name == marker) : (name.find(marker) != std::string::npos);
+        if (!matches)
+            continue;
+        RtMidiIn *in = 0;
+        try
+        {
+            in = new RtMidiIn(midiBackend::selectedApi());
+            in->ignoreTypes(false, false, false);
+            in->openPort(i);
+            in->setCallback(callback, userData);
+            ins.push_back(in);
+        }
+        catch (...) { delete in; }
+    }
+    return ins;
+}
+
+// Same as openDeviceInputPorts(), but matches via the family's own deviceDatabase instead of a hand-maintained marker string.
+static std::vector<RtMidiIn *> openFamilyInputPorts(const deviceDatabase &db,
+                                                     RtMidiIn::RtMidiCallback callback,
+                                                     void *userData)
+{
+    std::vector<RtMidiIn *> ins;
+    RtMidiIn probe(midiBackend::selectedApi());
+    for (unsigned int i = 0; i < probe.getPortCount(); ++i)
+    {
+        if (!db.matchesFamily(probe.getPortName(i)))
             continue;
         RtMidiIn *in = 0;
         try
@@ -1100,10 +1122,11 @@ static void legacyReplyCallback(double, std::vector<unsigned char> *msg, void *u
     }
 }
 
-// Returns true and fills versionOut ("93", etc.) if a legacy unit answers.
-static bool runLegacyVersionQuery(const std::string &familyId, std::string &versionOut)
+// Returns true and fills versionOut ("93", etc.) if a legacy unit answers. preferredPortName (an --app-port override) is matched exactly; otherwise port discovery uses the family's own deviceDatabase, same as the standard identity request.
+static bool runLegacyVersionQuery(const std::string &familyId, std::string &versionOut,
+                                   const std::string &preferredPortName = std::string())
 {
-    std::vector<unsigned char> req, sig, outMarker;
+    std::vector<unsigned char> req, sig;
     if (familyId == "softstep")
     {
         req = {0xF0,0x00,0x1B,0x48,0x7A,0x01,0x00};
@@ -1121,13 +1144,22 @@ static bool runLegacyVersionQuery(const std::string &familyId, std::string &vers
     req.insert(req.end(), pkt, pkt + sizeof(pkt));
     req.push_back(0xF7);
 
-    // Find an output port to send to (any port carrying the family marker) and
-    // listen on that same device's input ports for the reply.
     RtMidiOut out(midiBackend::selectedApi());
+
+    const bool exact = !preferredPortName.empty();
+    deviceDatabase familyDb;
+    const bool haveDb = !exact && familyDb.loadFamily(familyId);
+    if (haveDb)
+        familyDb.setActiveApi(out.getCurrentApi());
+
+    // Output port: the caller's exact override, or whatever the family database recognizes.
     int outIdx = -1;
-    const std::string marker = (familyId == "softstep") ? "SSCOM" : "12";
     for (unsigned int i = 0; i < out.getPortCount(); ++i)
-        if (out.getPortName(i).find(marker) != std::string::npos) { outIdx = static_cast<int>(i); break; }
+    {
+        const std::string name = out.getPortName(i);
+        const bool matches = exact ? (name == preferredPortName) : (haveDb && familyDb.matchesFamily(name));
+        if (matches) { outIdx = static_cast<int>(i); break; }
+    }
     if (outIdx < 0)
         return false;
     out.openPort(static_cast<unsigned int>(outIdx));
@@ -1135,7 +1167,9 @@ static bool runLegacyVersionQuery(const std::string &familyId, std::string &vers
     LegacyReplyState state;
     state.sig = sig;
     state.request = req;
-    std::vector<RtMidiIn *> ins = openDeviceInputPorts(marker, legacyReplyCallback, &state);
+    std::vector<RtMidiIn *> ins = exact
+        ? openDeviceInputPorts(preferredPortName, legacyReplyCallback, &state, /*exactMatch=*/true)
+        : openFamilyInputPorts(familyDb, legacyReplyCallback, &state);
     if (ins.empty())
         return false;
 
@@ -1224,7 +1258,7 @@ int runIdentityRequest(const CliOptions &options)
     // SSCOM / old 12 Step) that only answers the device-specific REQUEST_FW_VERSION.
     // Try that before giving up - this is the "correct message for the ports we see".
     std::string legacyVer;
-    if (runLegacyVersionQuery(normalizeFamilyId(options.familyName), legacyVer))
+    if (runLegacyVersionQuery(normalizeFamilyId(options.familyName), legacyVer, options.appPortName))
     {
         std::cout << "Legacy (pre-bootloader) " << options.familyName << " firmware detected"
                   << (legacyVer.empty() ? "" : (" - version " + legacyVer)) << ".\n"
@@ -1768,23 +1802,21 @@ struct SessionLog
 
 // Send the family's firmware-dump request and capture the returned image (one
 // F0..F7) on whichever input port it arrives on. Returns true if a complete
-// message was captured into out.
-static bool captureFirmwareDump(const std::string &familyId, std::vector<unsigned char> &out)
+// message was captured into out. preferredPortName: see runLegacyVersionQuery().
+static bool captureFirmwareDump(const std::string &familyId, std::vector<unsigned char> &out,
+                                 const std::string &preferredPortName = std::string())
 {
     const unsigned char *reqBytes = 0;
     std::size_t reqLen = 0;
-    std::string marker;
     if (familyId == "softstep")
     {
         reqBytes = kSoftStepDumpRequest;
         reqLen = sizeof(kSoftStepDumpRequest);
-        marker = "SSCOM";
     }
     else if (familyId == "12step")
     {
         reqBytes = k12StepDumpRequest;
         reqLen = sizeof(k12StepDumpRequest);
-        marker = "12";
     }
     else
         return false;
@@ -1817,14 +1849,27 @@ static bool captureFirmwareDump(const std::string &familyId, std::vector<unsigne
     };
 
     RtMidiOut out_port(midiBackend::selectedApi());
+
+    const bool exact = !preferredPortName.empty();
+    deviceDatabase familyDb;
+    const bool haveDb = !exact && familyDb.loadFamily(familyId);
+    if (haveDb)
+        familyDb.setActiveApi(out_port.getCurrentApi());
+
     int outIdx = -1;
     for (unsigned int i = 0; i < out_port.getPortCount(); ++i)
-        if (out_port.getPortName(i).find(marker) != std::string::npos) { outIdx = static_cast<int>(i); break; }
+    {
+        const std::string name = out_port.getPortName(i);
+        const bool matches = exact ? (name == preferredPortName) : (haveDb && familyDb.matchesFamily(name));
+        if (matches) { outIdx = static_cast<int>(i); break; }
+    }
     if (outIdx < 0)
         return false;
     out_port.openPort(static_cast<unsigned int>(outIdx));
 
-    std::vector<RtMidiIn *> ins = openDeviceInputPorts(marker, CB::proc, &state);
+    std::vector<RtMidiIn *> ins = exact
+        ? openDeviceInputPorts(preferredPortName, CB::proc, &state, /*exactMatch=*/true)
+        : openFamilyInputPorts(familyDb, CB::proc, &state);
     if (ins.empty())
         return false;
 
@@ -1916,7 +1961,7 @@ int runBootloaderInstall(const CliOptions &options)
 
     // 1) Detect the legacy (pre-bootloader) unit and its firmware version.
     std::string ver;
-    if (!runLegacyVersionQuery(fam, ver))
+    if (!runLegacyVersionQuery(fam, ver, options.appPortName))
     {
         std::cout << "ERROR: no legacy (pre-bootloader) " << famDisplay << " detected. Connect a "
                   << legacyMarkerHint << " unit and try again.\n";
@@ -1969,7 +2014,7 @@ int runBootloaderInstall(const CliOptions &options)
     for (int i = 1; i <= 5; ++i)
     {
         std::string v;
-        const bool got = runLegacyVersionQuery(fam, v);
+        const bool got = runLegacyVersionQuery(fam, v, options.appPortName);
         std::cout << "  [" << i << "/5] " << (got ? ("reply - version " + (v.empty() ? std::string("?") : v))
                                                    : std::string("NO REPLY")) << "\n";
         if (got)
@@ -1989,7 +2034,7 @@ int runBootloaderInstall(const CliOptions &options)
     //    sanity-check it (single F0..F7 with the KMI SoftStep header).
     std::cout << "\nRequesting the device's current firmware image (dump validation) ...\n";
     std::vector<unsigned char> dump;
-    if (!captureFirmwareDump(fam, dump))
+    if (!captureFirmwareDump(fam, dump, options.appPortName))
     {
         std::cout << "ERROR: the device did not return a firmware image. Aborting before flashing.\n";
         return 1;

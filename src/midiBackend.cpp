@@ -78,6 +78,12 @@ std::string wmsUnavailableReason(const RtMidi::RtMidiApiAvailability &wms)
         return "this version of Windows doesn't include it (it needs Windows 11 25H2 or later).";
     return wms.message;
 }
+#else
+// Never actually called (isCompiled(WINDOWS_MIDI_SERVICES) is false here), but whyNotWms() needs the symbol on every platform.
+std::string wmsUnavailableReason(const RtMidi::RtMidiApiAvailability &wms)
+{
+    return wms.message;
+}
 #endif
 
 Selection autoDetect()
