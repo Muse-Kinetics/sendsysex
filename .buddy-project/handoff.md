@@ -10,10 +10,10 @@ SendSysEx is a C++11 CLI tool built with CMake. It has two modes:
 It also carries the legacy bootloader-trojan install for pre-bootloader SoftStep / 12 Step units
 (`--bootloader-install`, `--bl-send`), and an interactive mode when run with no arguments.
 
-## Where things stand (2026-11-25)
+## Where things stand (2026-12-02)
 
-`main` is at **1.0.1**, not yet released. The latest GitHub release is still **v0.15.0** (macOS
-universal notarized `.pkg`, Windows signed zip); 1.0.0 was committed but never tagged. Since v0.15.0:
+**v1.0.1 is the current release** (Windows signed zip and macOS installer). 1.0.0 was committed
+but never tagged. Since v0.15.0:
 
 - **Windows MIDI Services in-box API:** WMS builds against Microsoft's `Windows.Devices.Midi2`
   In-box Preview 11 NuGet package and ships its DLL next to the exe until Windows includes the API
@@ -22,7 +22,7 @@ universal notarized `.pkg`, Windows signed zip); 1.0.0 was committed but never t
 - **RtMidi:** `inc/rtmidi` is the fork rebased on RtMidi 6.1.0 (`dev-wms`), with `int
   sendMessage()`, `drain()` and `getPortNames()` on top. Ports are matched by any of their Windows
   names.
-- **USB hub check** before a bootloader install on Windows.
+- **USB hub check** on Windows: any firmware or bootloader update asks before going through a hub.
 - **Device database and payloads:** EM Pro family; SoftStep **2.0.9** and 12 Step **1.1.0**
   defaults; per-family `requiresSignedCrc` / `usesLegacyTrailer` flags; `-f` payload override for
   `--fw-update`.
@@ -95,7 +95,8 @@ dist/         — Release zips and checksums (gitignored)
 - `src/deviceDatabase.cpp` — loads `data/kmi_device_database.json` + family JSONs; per-backend
   port-name normalization
 - `src/midiBackend.cpp`: Windows WMS/WinMM backend selection and the reason shown in the banner
-- `src/usbTopology.cpp`: Windows USB hub check before a bootloader install
+- `src/usbTopology.cpp`: finds where a device is plugged in (Windows); `confirmUsbHub()` in
+  `SendSysEx.cpp` asks before an update through a hub
 - `cmake/WindowsMidiServices.cmake`: finds and bundles the `Windows.Devices.Midi2` package
 - `data/families/*.json` — per-family discovery, identity, transport timing and wire conventions
 - `inc/rtmidi` — submodule; **do not replace** with upstream RtMidi
@@ -104,7 +105,7 @@ dist/         — Release zips and checksums (gitignored)
 ## What needs to happen next
 
 See `current-task.md`. In short:
-1. Release 1.0.1, then run it on the Windows 10 and 11 24H2 VMs.
+1. Run v1.0.1 on the Windows 10 and 11 24H2 VMs, and a legacy bootloader install over WMS.
 2. Decide on Linux support.
 3. Retire `origin/WMS`.
 

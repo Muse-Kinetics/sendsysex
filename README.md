@@ -6,7 +6,7 @@ Eric Bateman
 eric@musekinetics.com
 
 Version 1.0.1  
-Last updated: 2026-11-25
+Last updated: 2026-12-02
 
 Licensed under the [MIT License](LICENSE).
 
@@ -124,10 +124,10 @@ firmware updates work either way. The **bootloader installs**
 (`--bootloader-install`) need Windows MIDI Services: under WinMM the device can drop
 off USB partway through.
 
-Plug the device straight into the computer for a bootloader install, not into a hub.
-We've seen a USB 2.0 hub drop a SoftStep halfway through one, which can leave it unable
-to start. On Windows, SendSysEx shows how the device is connected and asks before
-installing through a hub. Inside a virtual machine it can't see hubs on the host
+Plug the device straight into the computer for any update, not into a hub. We've seen a
+USB 2.0 hub drop a SoftStep halfway through a bootloader install, which can leave it
+unable to start. On Windows, SendSysEx shows how the device is connected and asks before
+updating through a hub. Inside a virtual machine it can't see hubs on the host
 computer, so check those yourself.
 
 **What you need**

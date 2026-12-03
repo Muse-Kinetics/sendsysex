@@ -124,6 +124,7 @@ struct CliOptions
     std::string blOutDir;            // --out-dir: where the session log + captured image go
     bool timestampOutput = false;    // --timestamp: prefix every line of output with a wall-clock timestamp
     bool midiWarnings = false;       // --midi-warnings: show RtMidi's non-fatal warnings (hidden by default)
+    bool usbHubConfirmed = false;    // internal: the user already agreed to update through a hub this run
 };
 
 // Prefixes every line written to std::cout with a "[HH:MM:SS.mmm] " wall-clock
@@ -1207,6 +1208,42 @@ static bool reportUsbConnection(const std::string &familyName)
     return behindHub;
 }
 
+static std::string trimUpper(const std::string &s)
+{
+    std::string t = trimCopy(s);
+    for (std::size_t i = 0; i < t.size(); ++i)
+        t[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[i])));
+    return t;
+}
+
+// Asks before updating a device behind a USB hub; true means go ahead. answerOut gets the typed reply for a session log.
+static bool confirmUsbHub(const std::string &familyName, const std::string &risk, std::string *answerOut = 0)
+{
+    if (!reportUsbConnection(familyName))
+        return true;
+    deviceDatabase db;
+    const std::string shown = db.loadFamily(familyName) ? db.getDisplayName() : familyName;
+    std::cout << "\nWARNING: your " << shown << " is connected through a USB hub. " << risk
+              << " Unplug it and connect it straight to a USB port on the computer, then run this again."
+                 "\n\nTo continue through the hub anyway, type \"YES\": " << std::flush;
+    std::string answer;
+    std::getline(std::cin, answer);
+    if (answerOut != 0)
+        *answerOut = answer;
+    if (trimUpper(answer) != "YES")
+    {
+        std::cout << "Aborted\n";
+        return false;
+    }
+    return true;
+}
+
+static const char *const kHubRiskFirmware =
+    "Hubs can drop the connection partway through an update, which leaves the device in its bootloader"
+    " until the update is run again.";
+static const char *const kHubRiskBootloader =
+    "Hubs can drop the connection partway through the install, which can leave the device unusable.";
+
 int runIdentityRequest(const CliOptions &options)
 {
     if (options.familyName.empty())
@@ -1360,9 +1397,8 @@ int runAutomaticProcess(const CliOptions &options)
     if (!options.idReplyResendAttemptsExplicit && familyFwDefaults.idReplyResendAttempts > 0U)
         idReplyResendAttempts = familyFwDefaults.idReplyResendAttempts;
 
-    if (reportUsbConnection(options.familyName))
-        std::cout << "WARNING: connected through a USB hub. If the update fails, retry with the device"
-                     " plugged straight into the computer.\n";
+    if (!options.usbHubConfirmed && !confirmUsbHub(options.familyName, kHubRiskFirmware))
+        return 1;
 
     if (!device.runAutomaticUpdate(options.chunkSize, chunkDelayMs, options.pollSeconds, postDelayMs, firstGapDelayMs, firstChunkSize, idReplyTimeoutMs, idReplyResendAttempts))
     {
@@ -1692,6 +1728,10 @@ int runBlSend(const CliOptions &options)
                 std::cout << "ERROR: MIDI output port not found. Use -l to list ports.\n";
                 return 1;
             }
+            // Without a family there's no product string to find it on USB by.
+            if (!options.blProbeOnly && !options.usbHubConfirmed && !options.familyName.empty()
+                && !confirmUsbHub(options.familyName, kHubRiskBootloader))
+                return 1;
             portName = midiOut.getPortName(static_cast<unsigned int>(portNumber));
             midiOut.openPort(static_cast<unsigned int>(portNumber));
         }
@@ -1910,14 +1950,6 @@ static void makeDirectoryBestEffort(const std::string &path)
 #endif
 }
 
-static std::string trimUpper(const std::string &s)
-{
-    std::string t = trimCopy(s);
-    for (std::size_t i = 0; i < t.size(); ++i)
-        t[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[i])));
-    return t;
-}
-
 int runBootloaderInstall(const CliOptions &options)
 {
     const std::string fam = normalizeFamilyId(options.familyName);
@@ -1970,22 +2002,12 @@ int runBootloaderInstall(const CliOptions &options)
     if (ver.empty())
         ver = "unknown";
 
-    // A hub can drop the device mid-install and leave it unbootable.
-    if (reportUsbConnection(fam))
-    {
-        std::cout << "\nWARNING: your " << famDisplay << " is connected through a USB hub. Hubs can drop"
-                     " the connection partway through the install, which can leave the device unusable."
-                     " Unplug it and connect it straight to a USB port on the computer, then run this"
-                     " again.\n\nTo continue through the hub anyway, type \"YES\": " << std::flush;
-        std::string viaHub;
-        std::getline(std::cin, viaHub);
+    std::string viaHub;
+    const bool hubOk = confirmUsbHub(famDisplay, kHubRiskBootloader, &viaHub);
+    if (!viaHub.empty())
         log.logInput(viaHub);
-        if (trimUpper(viaHub) != "YES")
-        {
-            std::cout << "Aborted\n";
-            return 1;
-        }
-    }
+    if (!hubOk)
+        return 1;
     std::cout << "\n";
 
     // 2) Warning + explicit consent gate.
@@ -2108,6 +2130,7 @@ int runBootloaderInstall(const CliOptions &options)
     bl.blProbeFirst = false;
     bl.blProbeOnly = false;
     bl.blVerify = true;
+    bl.usbHubConfirmed = true;
     const int blResult = runBlSend(bl);
 
     if (blResult != 0)
@@ -2142,6 +2165,7 @@ int runBootloaderInstall(const CliOptions &options)
         fw.bootloaderInstall = false;
         fw.automaticMode = true;
         fw.familyName = famDisplay; // version defaults to the family's latest
+        fw.usbHubConfirmed = true;
         return runAutomaticProcess(fw);
     }
     std::cout << "Done. Firmware not loaded (bootloader is installed; you can run --fw-update "

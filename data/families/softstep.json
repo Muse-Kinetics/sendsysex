@@ -178,7 +178,7 @@
       "hardware": ["softstep1", "softstep2", "softstep3"],
       "default": true,
       "latest": true,
-      "notes": ["Preferred current SoftStep firmware image. Chunk-safe (-cs512) packaging.", "Each hardware revision now reports its own USB and MIDI product ID: SS1 = 10, SS2 = 11, SS3 = 13. Before 2.0.9 an SS1 and an SS2 both reported MIDI PID 11 and USB PID 12, so a host could not tell them apart. The revision is read from board pins at boot, so it cannot be changed by reflashing.", "Upgrading an SS1 or SS2 therefore changes how it enumerates on USB (1f38:000a / 1f38:000b instead of 1f38:000c). Both are already on the mkultra VM passthrough allowlist.", "Verified on a SoftStep 2: USB moved 000C -> 000B, MIDI reports 0x0B, and the 26-test hardware suite passes. SS1 is unverified - no SS1 board was available."]
+      "notes": ["Preferred current SoftStep firmware image. Chunk-safe (-cs512) packaging.", "Each hardware revision now reports its own USB and MIDI product ID: SS1 = 10, SS2 = 11, SS3 = 13. Before 2.0.9 an SS1 and an SS2 both reported MIDI PID 11 and USB PID 12, so a host could not tell them apart. The revision is read from board pins at boot, so it cannot be changed by reflashing.", "Upgrading an SS1 or SS2 therefore changes how it enumerates on USB (1f38:000a / 1f38:000b instead of 1f38:000c). Both are already on the mkultra VM passthrough allowlist.", "Verified on a SoftStep 2: USB moved 000C -> 000B, MIDI reports 0x0B, and the 26-test hardware suite passes.", "Verified on a SoftStep 1 after a bootloader install from legacy firmware: USB moved to 000A and MIDI reports 0x0A."]
     },
     {
       "id": "reset_presets_2_0_5",
